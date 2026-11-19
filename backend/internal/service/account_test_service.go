@@ -2633,7 +2633,7 @@ func (s *AccountTestService) buildGeminiServiceAccountRequest(ctx context.Contex
 		return req, nil
 	}
 
-	fullURL, err := buildVertexGeminiAccountURL(account, modelID, "streamGenerateContent", true)
+	fullURL, err := buildVertexGeminiAccountURL(account, modelID, "streamGenerateContent", true, "")
 	if err != nil {
 		return nil, err
 	}

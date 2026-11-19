@@ -8,12 +8,12 @@
     "main": "Pure mirror of upstream/main. Never carry local commits here - GitHub's Sync fork button stays available only while this holds.",
     "custom": "upstream main + all local work. This is the build and deploy branch."
   },
-  "upstream_base": "530c5e3a4",
-  "last_sync": "2026-11-12",
-  "synced_version": "0.2.21",
+  "upstream_base": "2af3f1e15",
+  "last_sync": "2026-11-19",
+  "synced_version": "0.2.23",
   "sync_command": "sync-upstream.bat (local-only, untracked)",
   "build_command": "rebuild-sub2api.bat (tracked) - vite build, then go build -tags embed, swap, restart",
-  "conflict_hotspot_warning": "0.2.21 (2026-11-12) sync: ZERO textual conflicts - 83 upstream commits auto-merged around all 34 overlays. Semantic verification instead of conflict resolution: go build ./... clean; go test -count=1 service (141s) / apicompat / antigravity / handler all pass; AccountUsageCell vitest 65/65; frontend build gate (check:i18n + vue-tsc + vite) passes, so upstream's new antigravity force-refresh button and our bucket display coexist. Migrations 249 (usage_logs CONCURRENTLY covering index) and 250 (cache_creation_30m/12h_tokens + cache_write_12h_price columns) verified applied in schema_migrations; service healthy on 18080 serving version 0.2.21. Local deployment change same day: server port 8080 -> 18080 because WinNAT dynamically reserved TCP 7994-8093 (bind WSAEACCES); config.yaml (untracked) and start-sub2api.bat updated. If a future sync conflicts in billing/usage files, keep BOTH upstream TTL-split pricing and our account model-mapping billing (OVR-028/031); upstream cache-write 12h price defaults to 2.5x input for GPT-5.6/6 when unset.",
+  "conflict_hotspot_warning": "0.2.23 (2026-11-19) sync: 218 upstream commits, 44 custom commits. 5 textual conflicts, all resolved by keeping upstream structure plus our overlay: (1) apicompat/chatcompletions_responses_bridge.go - dropped our stale cache-write fallback block; upstream presence-aware cacheWriteTokensTotal (explicit write=0 wins, raw values zeroed when total=0) is authoritative, our PromptCacheHitTokens fallback kept; (2) service/account_test_service.go - keep our Vertex third-party MaaS branch and adopt upstream 5-arg buildVertexGeminiAccountURL(..., cachedContentLocation=\"\"); (3) service/gemini_chat_completions_compat_service.go - keep BOTH upstream applyGeminiChatResponseFormat and our logVertexPromptHistoryDriftForGeminiBody (log after formatting); (4) service/vertex_service_account.go - adopt upstream vertexAPIHost (global/multi-region aware) and keep our publishers/ model path; (5) DEV_GUIDE.md stays deleted (fab03b111). Semantic verification: go build ./... clean; go test apicompat/antigravity ok, service ok (151s). If a future sync conflicts in billing/usage files, keep BOTH upstream TTL-split pricing and our account model-mapping billing (OVR-028/031); upstream cache-write 12h price defaults to 2.5x input for GPT-5.6/6 when unset. NOTE 2026-11-19: local fix commit c385d969f adds the antigravity fake-429 neutralizer (OVR-035/036); upstream still lacks it.",
   "overlay_changes": [
     {
       "id": "OVR-001",
@@ -36,12 +36,12 @@
       "id": "OVR-014",
       "file": "backend/internal/handler/gateway_handler_responses.go",
       "added_line_ranges_vs_upstream_main": [
-        "186-190",
-        "194-196",
-        "202",
-        "282",
-        "288-298",
-        "307-316"
+        "192-196",
+        "200-202",
+        "208",
+        "288",
+        "294-304",
+        "313-322"
       ],
       "hunk_count": 6,
       "deleted_by_us": false,
@@ -70,11 +70,11 @@
       "id": "OVR-018",
       "file": "backend/internal/pkg/apicompat/anthropic_to_responses_response.go",
       "added_line_ranges_vs_upstream_main": [
-        "346-348",
-        "351-360",
-        "492",
-        "495-500",
-        "504"
+        "388-390",
+        "393-402",
+        "534",
+        "537-542",
+        "546"
       ],
       "hunk_count": 5,
       "deleted_by_us": false,
@@ -95,11 +95,10 @@
       "file": "backend/internal/pkg/apicompat/chatcompletions_responses_bridge.go",
       "added_line_ranges_vs_upstream_main": [
         "63-64",
-        "1549-1554",
-        "1556-1563",
-        "1566-1570"
+        "1550-1560",
+        "1562-1564"
       ],
-      "hunk_count": 4,
+      "hunk_count": 3,
       "deleted_by_us": false,
       "note": "PromptCacheOptions/PromptCacheKey passthrough; ChatUsageToResponsesUsage rewritten for DeepSeek prompt_cache_hit_tokens and the explicit cached_tokens-present flag. 2026-11-09 sync: upstream AgentMessageText export rename and tool-argument buffers live in other regions."
     },
@@ -137,8 +136,8 @@
       "id": "OVR-024",
       "file": "backend/internal/pkg/apicompat/types.go",
       "added_line_ranges_vs_upstream_main": [
-        "658",
-        "783-811"
+        "751",
+        "876-904"
       ],
       "hunk_count": 2,
       "deleted_by_us": false,
@@ -158,7 +157,7 @@
       "id": "OVR-025",
       "file": "backend/internal/service/account_stats_pricing.go",
       "added_line_ranges_vs_upstream_main": [
-        "285"
+        "292"
       ],
       "hunk_count": 1,
       "deleted_by_us": false,
@@ -224,13 +223,13 @@
       "id": "OVR-007",
       "file": "backend/internal/service/billing_service.go",
       "added_line_ranges_vs_upstream_main": [
-        "531-541",
-        "543-547",
-        "756-757",
-        "1166-1168",
-        "1178",
-        "1181-1183",
-        "1187-1189"
+        "537-547",
+        "549-553",
+        "802-803",
+        "1261-1263",
+        "1276",
+        "1279-1281",
+        "1285-1287"
       ],
       "hunk_count": 7,
       "deleted_by_us": false,
@@ -260,14 +259,14 @@
       "id": "OVR-028",
       "file": "backend/internal/service/gateway_usage_billing.go",
       "added_line_ranges_vs_upstream_main": [
-        "800",
-        "929-944",
-        "947-971",
-        "973",
-        "983",
-        "1020-1021",
-        "1031",
-        "1033"
+        "803",
+        "926-941",
+        "944-968",
+        "970",
+        "980",
+        "1017-1018",
+        "1028",
+        "1030"
       ],
       "hunk_count": 8,
       "deleted_by_us": false,
@@ -288,10 +287,10 @@
       "id": "OVR-015",
       "file": "backend/internal/service/gemini_chat_completions_compat_service.go",
       "added_line_ranges_vs_upstream_main": [
-        "44-53",
-        "117",
-        "129",
-        "331-337"
+        "45-54",
+        "120",
+        "132",
+        "336-342"
       ],
       "hunk_count": 4,
       "deleted_by_us": false,
@@ -303,10 +302,10 @@
       "added_line_ranges_vs_upstream_main": [
         "555-558",
         "569",
-        "1139-1143",
-        "2088-2096",
-        "2104",
-        "3512"
+        "1140-1144",
+        "2093-2101",
+        "2109",
+        "3508"
       ],
       "hunk_count": 6,
       "deleted_by_us": false,
@@ -316,8 +315,8 @@
       "id": "OVR-030",
       "file": "backend/internal/service/openai_gateway_response_handling.go",
       "added_line_ranges_vs_upstream_main": [
-        "1602-1603",
-        "1605"
+        "1660-1661",
+        "1663"
       ],
       "hunk_count": 2,
       "deleted_by_us": false,
@@ -327,11 +326,11 @@
       "id": "OVR-031",
       "file": "backend/internal/service/openai_gateway_usage.go",
       "added_line_ranges_vs_upstream_main": [
-        "218-229",
-        "234-256",
-        "258",
-        "261",
-        "397-398"
+        "224-235",
+        "240-262",
+        "264",
+        "267",
+        "403-404"
       ],
       "hunk_count": 5,
       "deleted_by_us": false,
@@ -342,11 +341,11 @@
       "file": "backend/internal/service/vertex_service_account.go",
       "added_line_ranges_vs_upstream_main": [
         "23-24",
-        "351-355",
-        "417-420",
-        "422",
-        "426",
-        "490-641"
+        "364-368",
+        "427-430",
+        "432",
+        "436",
+        "497-648"
       ],
       "hunk_count": 6,
       "deleted_by_us": false,
@@ -366,7 +365,7 @@
       "id": "OVR-034",
       "file": "backend/resources/model-pricing/model_prices_and_context_window.json",
       "added_line_ranges_vs_upstream_main": [
-        "1099-1167"
+        "1207-1275"
       ],
       "hunk_count": 1,
       "deleted_by_us": false,
@@ -376,16 +375,16 @@
       "id": "OVR-009",
       "file": "frontend/src/components/account/AccountUsageCell.vue",
       "added_line_ranges_vs_upstream_main": [
-        "316-327",
-        "329-338",
-        "340-349",
-        "351-403",
-        "1070-1078",
-        "1082-1094",
-        "1098",
-        "1104-1107",
-        "1110-1113",
-        "1117-1124"
+        "334-345",
+        "347-356",
+        "358-367",
+        "369-421",
+        "1094-1102",
+        "1106-1118",
+        "1122",
+        "1128-1131",
+        "1134-1137",
+        "1141-1148"
       ],
       "hunk_count": 10,
       "deleted_by_us": false
@@ -394,7 +393,7 @@
       "id": "OVR-010",
       "file": "frontend/src/components/account/UsageProgressBar.vue",
       "added_line_ranges_vs_upstream_main": [
-        "132-133"
+        "133-134"
       ],
       "hunk_count": 1,
       "deleted_by_us": false
@@ -412,7 +411,7 @@
       "id": "OVR-012",
       "file": "frontend/src/i18n/locales/en/admin/accounts.ts",
       "added_line_ranges_vs_upstream_main": [
-        "1721-1724"
+        "1725-1728"
       ],
       "hunk_count": 1,
       "deleted_by_us": false
@@ -425,6 +424,31 @@
       ],
       "hunk_count": 1,
       "deleted_by_us": false
+    },
+    {
+      "id": "OVR-035",
+      "file": "backend/internal/pkg/antigravity/request_transformer.go",
+      "added_line_ranges_vs_upstream_main": [
+        "298-299",
+        "305-333",
+        "337-340",
+        "357-358",
+        "361"
+      ],
+      "hunk_count": 5,
+      "deleted_by_us": false,
+      "note": "Antigravity fake-429 fingerprint neutralization (2026-11-19): rewrite Claude Code client identity sentences anywhere in system text, strip any x-anthropic-billing-header line, drop the \"Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context\" signature and the \"You are an interactive agent...\" opener. Verified against daily-cloudcode-pa with a real Qoder CN prompt (part1 minus the dual-use sentence returns 200). Upstream v0.2.23 has no equivalent fix; keep BOTH upstream transformer structure and this neutralizer."
+    },
+    {
+      "id": "OVR-036",
+      "file": "backend/internal/pkg/antigravity/attribution_test.go",
+      "added_line_ranges_vs_upstream_main": [
+        "29-30",
+        "139-189"
+      ],
+      "hunk_count": 2,
+      "deleted_by_us": false,
+      "note": "Unit tests for the 2026-11-19 neutralizer expansion (any-position identity/billing/fingerprint cases)."
     }
   ],
   "how_to_price_a_new_model": [
