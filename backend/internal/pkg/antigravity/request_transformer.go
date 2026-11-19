@@ -295,20 +295,49 @@ func filterOpenCodePrompt(text string) string {
 	return ""
 }
 
-// The patterns are anchored at the start of a system block on purpose, so user
-// instructions that merely mention Claude, GPT or their vendors are left untouched.
+// The Codex patterns are anchored at the start of a system block on purpose, so
+// user instructions that merely mention GPT or its vendor are left untouched.
 var systemIdentityOpeners = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)^[ \t\r\n]*You are a Claude agent, built on Anthropic'?s Claude Agent SDK\.?`),
-	regexp.MustCompile(`(?i)^[ \t\r\n]*You are Claude Code, Anthropic'?s official CLI for Claude\.?`),
 	regexp.MustCompile(`(?i)^[ \t\r\n]*You are Codex,? (?:a coding agent |an agent )?based on GPT-[0-9]+(?:\.[0-9]+)*(?:-[a-z0-9]+)*\.?`),
 	regexp.MustCompile(`(?i)^[ \t\r\n]*You are GPT-[0-9]+(?:\.[0-9]+)*(?:-[a-z0-9]+)* running in the Codex CLI\.?`),
 }
 
-// NeutralizeSystemIdentity removes leading client attribution and rewrites a
-// leading vendor identity sentence, preserving the rest of the system block.
+// Antigravity answers a synthetic 429 to any system text carrying a Claude
+// client identity, regardless of the remaining quota and of where the sentence
+// appears, so these are rewritten at every occurrence instead of only as a
+// leading opener (verified against daily-cloudcode-pa: mid-text and secondary
+// system parts also trigger 429).
+var claudeSystemIdentity = regexp.MustCompile(`(?i)You are (?:a Claude agent, built on Anthropic['’]?s Claude Agent SDK|Claude Code, Anthropic['’]?s official CLI for Claude)(\.?)`)
+
+// claudeSystemIdentityOpener additionally swallows leading whitespace so a
+// neutralized opener starts the block cleanly.
+var claudeSystemIdentityOpener = regexp.MustCompile(`(?i)^[ \t\r\n]*You are (?:a Claude agent, built on Anthropic['’]?s Claude Agent SDK|Claude Code, Anthropic['’]?s official CLI for Claude)(\.?)`)
+
+// The Anthropic billing attribution header line triggers the same synthetic
+// 429 wherever it appears, not only as the first line of a system block.
+var claudeAttributionLine = regexp.MustCompile(`(?im)^[ \t]*x-anthropic-billing-header:[^\r\n]*(?:(?:\r\n|\r|\n)|$)`)
+
+// Antigravity additionally rejects Claude Code's security-preamble signature
+// with the same synthetic 429. Measured against daily-cloudcode-pa: the
+// parenthetical keywords are required, the text after the colon is irrelevant,
+// and dropping the parenthetical makes the text pass. Verified with a real
+// third-party agent prompt: removing this phrase alone makes the whole prompt
+// succeed.
+var claudeDualUseSentence = regexp.MustCompile(`(?i)Dual-use security tools \(C2 frameworks, credential testing, exploit development\) require clear authorization context:?[^\r\n]*`)
+
+// Claude Code's interactive-agent opener is rejected anywhere in the system
+// text too (measured on its own), so rewrite it like the other identities.
+var claudeInteractiveAgent = regexp.MustCompile(`(?i)You are an interactive agent that helps users with software engineering tasks(\.?)`)
+
+// NeutralizeSystemIdentity removes client attribution and rewrites vendor
+// identity sentences, preserving the rest of the system block.
 // Only Antigravity forwarding should use this; native Anthropic may require attribution.
 func NeutralizeSystemIdentity(text string) string {
 	text = stripClaudeAttribution(text)
+	text = claudeSystemIdentityOpener.ReplaceAllString(text, "You are an AI agent${1}")
+	text = claudeSystemIdentity.ReplaceAllString(text, "You are an AI agent${1}")
+	text = claudeInteractiveAgent.ReplaceAllString(text, "You are an AI agent${1}")
+	text = claudeDualUseSentence.ReplaceAllString(text, "")
 	for _, re := range systemIdentityOpeners {
 		if loc := re.FindStringIndex(text); loc != nil {
 			if strings.HasPrefix(text[loc[1]:], ",") {
@@ -325,18 +354,11 @@ func NeutralizeSystemIdentity(text string) string {
 
 func stripClaudeAttribution(text string) string {
 	trimmed := strings.TrimLeft(text, " \t\r\n")
-	if !strings.HasPrefix(trimmed, "x-anthropic-billing-header:") {
+	stripped := claudeAttributionLine.ReplaceAllString(trimmed, "")
+	if stripped == trimmed {
 		return text
 	}
-	end := strings.IndexAny(trimmed, "\r\n")
-	if end < 0 {
-		return ""
-	}
-	rest := trimmed[end+1:]
-	if trimmed[end] == '\r' {
-		rest = strings.TrimPrefix(rest, "\n")
-	}
-	return rest
+	return stripped
 }
 
 // buildSystemInstruction 构建 systemInstruction（与 Antigravity-Manager 保持一致）

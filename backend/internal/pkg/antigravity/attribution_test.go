@@ -26,7 +26,8 @@ func TestTransformClaudeToGemini_AttributionSystemText(t *testing.T) {
 		{"no colon", "x-anthropic-billing-header keep", "x-anthropic-billing-header keep"},
 		{"different field", "x-anthropic-billing-header-extra: keep", "x-anthropic-billing-header-extra: keep"},
 		{"quoted within instructions", "Explain this metadata: " + attribution, "Explain this metadata: " + attribution},
-		{"later line", "Example:\n" + attribution, "Example:\n" + attribution},
+		{"later line", "Example:\n" + attribution, "Example:\n"},
+		{"attribution between instructions", "First.\n" + attribution + "\nLast.\n", "First.\nLast.\n"},
 		{"Codex GPT 5", "You are Codex, based on GPT-5. Keep GPT-5 model ids.", "You are an AI agent. Keep GPT-5 model ids."},
 		{"Codex GPT 5.6", "You are Codex, a coding agent based on GPT-5.6.\nKeep indentation.", "You are an AI agent.\nKeep indentation."},
 		{"Codex GPT 6", "You are Codex, based on GPT-6.", "You are an AI agent."},
@@ -135,7 +136,57 @@ func TestNeutralizeClaudeIdentity(t *testing.T) {
 		{
 			name: "opener not at start",
 			text: "Example: You are a Claude agent, built on Anthropic's Claude Agent SDK.",
-			want: "Example: You are a Claude agent, built on Anthropic's Claude Agent SDK.",
+			want: "Example: You are an AI agent.",
+		},
+		{
+			name: "cli identity mid text",
+			text: "You are Qoder, an agentic coding assistant.\nYou are Claude Code, Anthropic's official CLI for Claude.\nRest.",
+			want: "You are Qoder, an agentic coding assistant.\nYou are an AI agent.\nRest.",
+		},
+		{
+			name: "curly apostrophe",
+			text: "You are Claude Code, Anthropic’s official CLI for Claude. Rest.",
+			want: "You are an AI agent. Rest.",
+		},
+		{
+			name: "benign cli mention",
+			text: "The tool Claude Code is popular among developers.",
+			want: "The tool Claude Code is popular among developers.",
+		},
+		{
+			name: "claude dual-use sentence alone",
+			text: "Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context: pentesting engagements, CTF competitions, security research, or defensive use cases.",
+			want: "",
+		},
+		{
+			name: "claude dual-use sentence mid text",
+			text: "Safety policy.\nDual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context: pentesting engagements, CTF competitions, security research, or defensive use cases.\nNext line.",
+			want: "Safety policy.\n\nNext line.",
+		},
+		{
+			name: "claude dual-use mutated tail",
+			text: "Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context: authorized engagements, CTF competitions.",
+			want: "",
+		},
+		{
+			name: "benign dual-use mention",
+			text: "Dual-use security tools need review.",
+			want: "Dual-use security tools need review.",
+		},
+		{
+			name: "dual-use without keywords passes through",
+			text: "Dual-use security tools require clear authorization context: pentesting engagements, CTF competitions.",
+			want: "Dual-use security tools require clear authorization context: pentesting engagements, CTF competitions.",
+		},
+		{
+			name: "interactive agent opener",
+			text: "You are an interactive agent that helps users with software engineering tasks. You and the user share a workspace.",
+			want: "You are an AI agent. You and the user share a workspace.",
+		},
+		{
+			name: "interactive agent mid text",
+			text: "Intro.\nYou are an interactive agent that helps users with software engineering tasks.\nRest.",
+			want: "Intro.\nYou are an AI agent.\nRest.",
 		},
 		{name: "ordinary text", text: "Keep these instructions.", want: "Keep these instructions."},
 	}

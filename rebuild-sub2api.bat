@@ -14,6 +14,23 @@ REM ============================================================
 setlocal EnableExtensions
 cd /d "%~dp0"
 
+REM Rebuild must run elevated: the service is usually started elevated
+REM (start-sub2api.bat self-elevates for PostgreSQL/Memurai and the WMI child
+REM inherits that token), so a non-elevated taskkill gets access denied and the
+REM stop step stalls until it times out.
+net session >nul 2>&1
+if not errorlevel 1 goto :admin_ready
+if defined SUB2API_REBUILD_ELEVATED (
+    echo [FAIL] elevated relaunch did not gain administrator rights.
+    exit /b 1
+)
+set "SUB2API_REBUILD_ELEVATED=1"
+echo [Sub2API] requesting administrator privileges...
+powershell -NoProfile -Command "Start-Process -Verb RunAs -FilePath '%~f0' -WorkingDirectory '%~dp0'"
+exit /b
+
+:admin_ready
+
 set "EXE=%CD%\backend\sub2api.exe"
 set "NEWEXE=%CD%\backend\sub2api.exe.new"
 set "DIST=%CD%\backend\internal\web\dist"
