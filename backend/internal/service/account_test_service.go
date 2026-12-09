@@ -2661,20 +2661,52 @@ func (s *AccountTestService) buildGeminiServiceAccountRequest(ctx context.Contex
 		if projectID == "" {
 			return nil, errors.New("vertex project_id is required for third-party maas models")
 		}
-		targetURL, err := buildVertexOpenAIEndpointURL(projectID, account.VertexLocation(modelID))
-		if err != nil {
-			return nil, err
+		location := account.VertexLocation(modelID)
+		var (
+			targetURL string
+			b         []byte
+			err       error
+		)
+		switch {
+		case isVertexMetaMaaSModel(modelID):
+			targetURL, err = buildVertexMetaResponsesURL(projectID, location)
+			if err != nil {
+				return nil, err
+			}
+			b, err = json.Marshal(map[string]any{
+				"model":  normalizeVertexMetaModelID(modelID),
+				"input":  "hi",
+				"stream": true,
+				"store":  false,
+			})
+		case isVertexAnthropicMaaSModel(modelID):
+			bareModel := normalizeVertexAnthropicModelID(vertexAnthropicBareModel(modelID))
+			targetURL, err = buildVertexAnthropicURL(projectID, location, bareModel, true)
+			if err != nil {
+				return nil, err
+			}
+			b, err = json.Marshal(map[string]any{
+				"anthropic_version": vertexAnthropicVersion,
+				"messages": []map[string]string{
+					{"role": "user", "content": "hi"},
+				},
+				"max_tokens": 10,
+				"stream":     true,
+			})
+		default:
+			targetURL, err = buildVertexOpenAIEndpointURL(projectID, location)
+			if err != nil {
+				return nil, err
+			}
+			b, err = json.Marshal(map[string]any{
+				"model": NormalizeVertexThirdPartyModelID(modelID),
+				"messages": []map[string]string{
+					{"role": "user", "content": "hi"},
+				},
+				"stream":     true,
+				"max_tokens": 10,
+			})
 		}
-		normalizedModel := NormalizeVertexThirdPartyModelID(modelID)
-		ccPayload := map[string]any{
-			"model": normalizedModel,
-			"messages": []map[string]string{
-				{"role": "user", "content": "hi"},
-			},
-			"stream":     true,
-			"max_tokens": 10,
-		}
-		b, err := json.Marshal(ccPayload)
 		if err != nil {
 			return nil, err
 		}
@@ -2825,7 +2857,7 @@ func (s *AccountTestService) processGeminiStream(c *gin.Context, body io.Reader)
 		if resp, ok := data["response"].(map[string]any); ok && resp != nil {
 			data = resp
 		}
-		// Support OpenAI format (e.g. Vertex third-party MaaS models)
+		// Support OpenAI ChatCompletions format (e.g. Vertex DeepSeek MaaS models)
 		if choices, ok := data["choices"].([]any); ok && len(choices) > 0 {
 			if choice, ok := choices[0].(map[string]any); ok {
 				if delta, ok := choice["delta"].(map[string]any); ok {
@@ -2833,6 +2865,18 @@ func (s *AccountTestService) processGeminiStream(c *gin.Context, body io.Reader)
 						s.sendEvent(c, TestEvent{Type: "content", Text: text})
 					}
 				} else if text, ok := choice["text"].(string); ok && text != "" {
+					s.sendEvent(c, TestEvent{Type: "content", Text: text})
+				}
+			}
+		}
+		// Support OpenAI Responses SSE format (Vertex Meta MaaS) and Anthropic SSE (Vertex Anthropic MaaS)
+		if evtType, _ := data["type"].(string); evtType == "response.output_text.delta" {
+			if text, ok := data["delta"].(string); ok && text != "" {
+				s.sendEvent(c, TestEvent{Type: "content", Text: text})
+			}
+		} else if evtType == "content_block_delta" {
+			if delta, ok := data["delta"].(map[string]any); ok {
+				if text, ok := delta["text"].(string); ok && text != "" {
 					s.sendEvent(c, TestEvent{Type: "content", Text: text})
 				}
 			}

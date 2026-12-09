@@ -66,10 +66,7 @@ func buildVertexMetaResponsesURL(projectID, location string) (string, error) {
 	if !vertexLocationPattern.MatchString(location) {
 		return "", fmt.Errorf("invalid vertex location: %s", location)
 	}
-	host := fmt.Sprintf("%s-aiplatform.googleapis.com", location)
-	if location == "global" {
-		host = vertexGlobalHost
-	}
+	host := vertexAPIHost(location)
 	return fmt.Sprintf(
 		"https://%s/v1/projects/%s/locations/%s%s",
 		host, projectID, location, vertexMetaResponsesEndpoint,
@@ -169,6 +166,12 @@ func (s *GeminiMessagesCompatService) vertexMaaSRoundTrip(
 		respBody := s.readUpstreamErrorBody(resp)
 		s.handleGeminiUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody)
 		if s.shouldFailoverGeminiUpstreamError(resp.StatusCode) {
+			logger.L().Warn("vertex maas upstream failover error",
+				zap.Int64("account_id", account.ID),
+				zap.Int("status_code", resp.StatusCode),
+				zap.String("target_url", targetURL),
+				zap.String("request_id", requestID),
+				zap.String("upstream_resp", truncateForLog(respBody, 1024)))
 			return nil, "", &UpstreamFailoverError{
 				StatusCode:             resp.StatusCode,
 				ResponseBody:           respBody,
@@ -253,6 +256,9 @@ func (s *GeminiMessagesCompatService) forwardVertexMetaResponses(
 		return nil, err
 	}
 	responsesReq.Model = upstreamModel
+	// Vertex Meta Responses is stateless; store=true is rejected by upstream.
+	storeFalse := false
+	responsesReq.Store = &storeFalse
 	outBody, err := json.Marshal(&responsesReq)
 	if err != nil {
 		return nil, fmt.Errorf("marshal responses request: %w", err)

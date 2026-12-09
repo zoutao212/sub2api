@@ -65,6 +65,10 @@ func TestVertexMetaHelpers(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "https://us-central1-aiplatform.googleapis.com/v1/projects/proj-1/locations/us-central1/publishers/meta/v1/responses", url)
 
+	url, err = buildVertexMetaResponsesURL("proj-1", "us")
+	require.NoError(t, err)
+	require.Equal(t, "https://aiplatform.us.rep.googleapis.com/v1/projects/proj-1/locations/us/publishers/meta/v1/responses", url)
+
 	_, err = buildVertexMetaResponsesURL("", "global")
 	require.Error(t, err)
 }
@@ -149,6 +153,29 @@ func TestVertexMeta_Responses_NonStreaming(t *testing.T) {
 	require.Equal(t, "meta-muse-ember-gcp", result.Model)
 	require.Equal(t, "muse-ember-1.0", result.UpstreamModel)
 	require.Equal(t, 12, result.Usage.InputTokens)
+}
+
+func TestVertexMeta_Responses_ForcesStatelessStoreFalse(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc, stub := metaTestService(metaJSONResponse(metaUpstreamResponse))
+	account := newGeminiVertexThirdPartyTestAccount("apikey", "gen-lang-client-0476190420")
+	reqBody := []byte(`{"model":"meta-muse-ember-1.1-gcp","input":"hi","store":true}`)
+	account.Credentials["model_mapping"] = map[string]any{
+		"meta-muse-ember-1.1-gcp": "publishers/meta/models/muse-ember-1.1",
+	}
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(reqBody))
+
+	result, err := svc.ForwardAsResponses(context.Background(), c, account, reqBody)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+
+	sentBody, _ := io.ReadAll(stub.lastReq.Body)
+	require.Equal(t, "muse-ember-1.1", gjson.GetBytes(sentBody, "model").String())
+	require.True(t, gjson.GetBytes(sentBody, "store").Exists())
+	require.False(t, gjson.GetBytes(sentBody, "store").Bool())
 }
 
 func TestVertexMeta_Responses_Streaming(t *testing.T) {

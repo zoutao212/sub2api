@@ -168,6 +168,13 @@ func TestBuildGeminiServiceAccountRequest_VertexThirdPartyMaaS(t *testing.T) {
 
 	bodyBytes, _ := io.ReadAll(req.Body)
 	require.Equal(t, "deepseek-ai/deepseek-v4.1-flash-maas", gjson.GetBytes(bodyBytes, "model").String())
+
+	metaReq, err := svc.buildGeminiServiceAccountRequest(context.Background(), account, "publishers/meta/models/muse-ember-1.1", []byte(`{}`))
+	require.NoError(t, err)
+	require.Equal(t, "https://us-central1-aiplatform.googleapis.com/v1/projects/my-test-proj/locations/us-central1/publishers/meta/v1/responses", metaReq.URL.String())
+	metaBody, _ := io.ReadAll(metaReq.Body)
+	require.Equal(t, "muse-ember-1.1", gjson.GetBytes(metaBody, "model").String())
+	require.False(t, gjson.GetBytes(metaBody, "store").Bool())
 }
 
 func TestForwardClaudeMessages_VertexThirdPartyMaaS_NonStreaming(t *testing.T) {

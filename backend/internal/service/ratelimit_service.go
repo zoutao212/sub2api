@@ -1047,6 +1047,17 @@ func (s *RateLimitService) handle403(ctx context.Context, account *Account, upst
 	if account.Platform == PlatformOpenAI || account.IsMultiProtocolAPIKey() {
 		return s.handleOpenAI403(ctx, account, upstreamMsg, responseBody)
 	}
+	// Vertex / Gemini 单模型地域限制（如 Meta MaaS 返回 "This resource is not available in your region"）
+	// 或边缘 HTML 403 仅代表当前模型/线路不可用，不代表 SA 凭据失效，不能永久禁用整个账号。
+	if account.Platform == PlatformGemini && (isRegionUnavailable403(upstreamMsg, responseBody) || isHTMLResponse(responseBody)) {
+		slog.Warn(
+			"gemini_403_skips_account_disable",
+			"account_id", account.ID,
+			"type", account.Type,
+			"upstream_message", upstreamMsg,
+		)
+		return false
+	}
 	// 非 Antigravity 平台：保持原有行为
 	msg := buildForbiddenErrorMessage(
 		"Access forbidden (403):",
@@ -1122,6 +1133,21 @@ func (s *RateLimitService) handleOpenAI403(ctx context.Context, account *Account
 		"threshold", openAI403DisableThreshold,
 	)
 	return true
+}
+
+// isRegionUnavailable403 判断 403 是否为上游模型/资源的地域限制，而非账号凭据失效。
+func isRegionUnavailable403(upstreamMsg string, responseBody []byte) bool {
+	msgLower := strings.ToLower(upstreamMsg)
+	bodyLower := strings.ToLower(string(responseBody))
+	for _, marker := range []string{
+		"not available in your region",
+		"not available in your country",
+	} {
+		if strings.Contains(msgLower, marker) || strings.Contains(bodyLower, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // isCloudflareBotBlockResponse reports Cloudflare's WAF bot-signature response
