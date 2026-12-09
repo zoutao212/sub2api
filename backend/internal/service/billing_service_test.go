@@ -133,17 +133,18 @@ func TestGetModelPricing_Gemini4ArgonCoversGCPAlias(t *testing.T) {
 	for _, model := range models {
 		pricing, err := svc.GetModelPricing(model)
 		require.NoError(t, err, "模型 %s", model)
-		require.InDelta(t, 2e-6, pricing.InputPricePerToken, 1e-12, "模型 %s 输入价格", model)
-		require.InDelta(t, 10e-6, pricing.OutputPricePerToken, 1e-12, "模型 %s 输出价格", model)
+		require.InDelta(t, 4e-6, pricing.InputPricePerToken, 1e-12, "模型 %s 输入价格", model)
+		require.InDelta(t, 20e-6, pricing.OutputPricePerToken, 1e-12, "模型 %s 输出价格", model)
 	}
 
-	// Cache read follows the upstream official promotional card ($0.10 per MTok
-	// through 2026-11-30, doubling to $0.20 from 2026-12-01). Originally pinned
-	// at 0.2e-6 on 2026-10-14 as a 10%-of-input inference; realigned when the
-	// 0.2.17 sync brought the published rate.
+	// Cache read follows the published post-promotion card ($0.20 per MTok); the
+	// current sync dropped the expired promotional rates. CacheCreation is this
+	// deployment's addition - cache writes bill at the input rate instead of free
+	// - so it is pinned here to catch a future sync that drops it silently.
 	pricing, err := svc.GetModelPricing("gemini-4-argon-gcp")
 	require.NoError(t, err)
-	require.InDelta(t, 0.1e-6, pricing.CacheReadPricePerToken, 1e-12)
+	require.InDelta(t, 0.2e-6, pricing.CacheReadPricePerToken, 1e-12)
+	require.InDelta(t, 4e-6, pricing.CacheCreationPricePerToken, 1e-12)
 }
 
 func TestGetModelPricing_CaseInsensitive(t *testing.T) {

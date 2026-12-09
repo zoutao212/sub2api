@@ -45,6 +45,20 @@ func normalizeGeminiTrailingTurns(contents []any) []any {
 		if !ok {
 			return contents
 		}
+		// The verified 400 shape needs a functionResponse in the turn. A plain
+		// multimodal user turn (text plus the inlineData of a top-level document
+		// block) is already valid, and splitting it would reorder the user's own
+		// content ahead of its caption.
+		hasFunctionResponse := false
+		for _, part := range parts {
+			if pm, ok := part.(map[string]any); ok && pm["functionResponse"] != nil {
+				hasFunctionResponse = true
+				break
+			}
+		}
+		if !hasFunctionResponse {
+			return contents
+		}
 		responses := make([]any, 0, len(parts))
 		rest := make([]any, 0, len(parts))
 		for _, part := range parts {

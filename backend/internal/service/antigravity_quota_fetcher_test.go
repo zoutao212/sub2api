@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -86,7 +87,7 @@ func TestBuildUsageInfo_BasicModels(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "g1-pro-tier", "PRO", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "g1-pro-tier", "PRO", nil)
 
 	// 基本字段
 	require.NotNil(t, info.UpdatedAt, "UpdatedAt should be set")
@@ -98,12 +99,12 @@ func TestBuildUsageInfo_BasicModels(t *testing.T) {
 
 	sonnetQuota := info.AntigravityQuota["claude-sonnet-4-20250514"]
 	require.NotNil(t, sonnetQuota)
-	require.Equal(t, 25, sonnetQuota.Utilization) // (1 - 0.75) * 100 = 25
+	require.Equal(t, 25.0, sonnetQuota.Utilization) // (1 - 0.75) * 100 = 25
 	require.Equal(t, "2026-03-08T12:00:00Z", sonnetQuota.ResetTime)
 
 	geminiQuota := info.AntigravityQuota["gemini-2.5-pro"]
 	require.NotNil(t, geminiQuota)
-	require.Equal(t, 50, geminiQuota.Utilization) // (1 - 0.50) * 100 = 50
+	require.Equal(t, 50.0, geminiQuota.Utilization) // (1 - 0.50) * 100 = 50
 	require.Equal(t, "2026-03-08T15:00:00Z", geminiQuota.ResetTime)
 
 	// AntigravityQuotaDetails
@@ -146,7 +147,7 @@ func TestBuildUsageInfo_DeprecatedModels(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.Len(t, info.ModelForwardingRules, 2)
 	require.Equal(t, "claude-sonnet-4-20250514", info.ModelForwardingRules["claude-3-sonnet-20240229"])
@@ -164,7 +165,7 @@ func TestBuildUsageInfo_NoDeprecatedModels(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.Nil(t, info.ModelForwardingRules, "ModelForwardingRules should be nil when no deprecated models")
 }
@@ -176,7 +177,7 @@ func TestBuildUsageInfo_EmptyModels(t *testing.T) {
 		Models: map[string]antigravity.ModelInfo{},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info)
 	require.NotNil(t, info.AntigravityQuota)
@@ -198,7 +199,7 @@ func TestBuildUsageInfo_ModelWithNilQuotaInfo(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info)
 	require.Empty(t, info.AntigravityQuota, "models with nil QuotaInfo should be skipped")
@@ -227,7 +228,7 @@ func TestBuildUsageInfo_FiveHourPriorityOrder(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info.FiveHour, "FiveHour should be set when a priority model exists")
 	// claude-sonnet-4-20250514 is first in priority list, so it should be used
@@ -256,7 +257,7 @@ func TestBuildUsageInfo_FiveHourFallbackToClaude4(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info.FiveHour)
 	expectedUtilization := (1.0 - 0.60) * 100 // 40
@@ -282,7 +283,7 @@ func TestBuildUsageInfo_FiveHourFallbackToGemini(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info.FiveHour)
 	expectedUtilization := (1.0 - 0.30) * 100 // 70
@@ -303,7 +304,7 @@ func TestBuildUsageInfo_FiveHourNoPriorityModel(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.Nil(t, info.FiveHour, "FiveHour should be nil when no priority model exists")
 }
@@ -322,7 +323,7 @@ func TestBuildUsageInfo_FiveHourWithEmptyResetTime(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info.FiveHour)
 	require.Nil(t, info.FiveHour.ResetsAt, "ResetsAt should be nil when ResetTime is empty")
@@ -343,11 +344,11 @@ func TestBuildUsageInfo_FullUtilization(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	quota := info.AntigravityQuota["claude-sonnet-4-20250514"]
 	require.NotNil(t, quota)
-	require.Equal(t, 100, quota.Utilization)
+	require.Equal(t, 100.0, quota.Utilization)
 }
 
 func TestBuildUsageInfo_ZeroUtilization(t *testing.T) {
@@ -363,10 +364,34 @@ func TestBuildUsageInfo_ZeroUtilization(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "", "", nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 	quota := info.AntigravityQuota["claude-sonnet-4-20250514"]
 	require.NotNil(t, quota)
-	require.Equal(t, 0, quota.Utilization)
+	require.Equal(t, 0.0, quota.Utilization)
+}
+
+func TestBuildUsageInfo_PreservesQuotaPrecision(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		remaining float64
+		used      float64
+	}{
+		{name: "below one percent", remaining: 0.99978864, used: 0.021136},
+		{name: "fractional percent", remaining: 0.98016745, used: 1.983255},
+		{name: "below display precision", remaining: 0.99999999, used: 0.000001},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fetcher := &AntigravityQuotaFetcher{}
+			info := fetcher.buildUsageInfo(&antigravity.FetchAvailableModelsResponse{
+				Models: map[string]antigravity.ModelInfo{
+					"claude-sonnet-4-20250514": {QuotaInfo: &antigravity.ModelQuotaInfo{RemainingFraction: tt.remaining}},
+				},
+			}, "", "", nil)
+			quota := info.AntigravityQuota["claude-sonnet-4-20250514"]
+			require.NotNil(t, quota)
+			require.InDelta(t, tt.used, quota.Utilization, 0.00000001)
+		})
+	}
 }
 
 func TestBuildUsageInfo_AICredits(t *testing.T) {
@@ -387,58 +412,12 @@ func TestBuildUsageInfo_AICredits(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfo(modelsResp, nil, "g1-pro-tier", "PRO", loadResp)
+	info := fetcher.buildUsageInfo(modelsResp, "g1-pro-tier", "PRO", loadResp)
 
 	require.Len(t, info.AICredits, 1)
 	require.Equal(t, "GOOGLE_ONE_AI", info.AICredits[0].CreditType)
 	require.Equal(t, 25.0, info.AICredits[0].Amount)
 	require.Equal(t, 5.0, info.AICredits[0].MinimumBalance)
-}
-
-func TestBuildUsageInfo_WithQuotaSummary(t *testing.T) {
-	fetcher := &AntigravityQuotaFetcher{}
-	summaryResp := &antigravity.QuotaSummaryResponse{
-		Groups: []antigravity.QuotaSummaryGroup{
-			{
-				DisplayName: "Gemini Models",
-				Buckets: []antigravity.QuotaSummaryBucket{
-					{
-						BucketID:          "gemini-5h",
-						DisplayName:       "Five Hour Limit Remaining",
-						RemainingFraction: 0.8,
-						ResetTime:         "2026-09-17T15:34:02Z",
-					},
-					{
-						BucketID:          "gemini-weekly",
-						DisplayName:       "Weekly Limit Remaining",
-						RemainingFraction: 0.6,
-						ResetTime:         "2026-09-24T10:34:02Z",
-					},
-				},
-			},
-			{
-				DisplayName: "Claude and GPT models",
-				Buckets: []antigravity.QuotaSummaryBucket{
-					{
-						BucketID:          "3p-5h",
-						DisplayName:       "Five Hour Limit Remaining",
-						RemainingFraction: 0.9,
-						ResetTime:         "2026-09-17T15:34:02Z",
-					},
-				},
-			},
-		},
-	}
-
-	info := fetcher.buildUsageInfo(nil, summaryResp, "g1-pro-tier", "PRO", nil)
-
-	require.NotNil(t, info.FiveHour)
-	require.InDelta(t, 20.0, info.FiveHour.Utilization, 0.01) // (1 - 0.8) * 100
-	require.NotNil(t, info.SevenDay)
-	require.InDelta(t, 40.0, info.SevenDay.Utilization, 0.01) // (1 - 0.6) * 100
-	require.Contains(t, info.AntigravityQuota, "gemini-5h")
-	require.Contains(t, info.AntigravityQuota, "gemini-weekly")
-	require.Contains(t, info.AntigravityQuota, "3p-5h")
 }
 
 func TestFetchQuotaUsesConfiguredModelsListBodyLimit(t *testing.T) {
@@ -600,4 +579,157 @@ func TestExtractValidationURL(t *testing.T) {
 			require.Equal(t, tt.expected, got)
 		})
 	}
+}
+
+func TestFetchQuota_QueriesForwardEndpoint(t *testing.T) {
+	newQuotaServer := func(t *testing.T, remaining float64, hits *[]string) *httptest.Server {
+		t.Helper()
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			*hits = append(*hits, r.URL.Path)
+			w.Header().Set("Content-Type", "application/json")
+			remainingText := strconv.FormatFloat(remaining, 'f', -1, 64)
+			switch r.URL.Path {
+			case "/v1internal:fetchAvailableModels":
+				_, _ = w.Write([]byte(`{"models":{"gemini-3-flash":{"quotaInfo":{"remainingFraction":` + remainingText + `,"resetTime":"2026-11-20T09:00:00Z"}}}}`))
+			case "/v1internal:retrieveUserQuotaSummary":
+				_, _ = w.Write([]byte(`{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-5h","window":"5h","remainingFraction":` + remainingText + `,"resetTime":"2026-11-20T09:00:00Z"}]}]}`))
+			case "/v1internal:loadCodeAssist":
+				_, _ = w.Write([]byte(`{"paidTier":{"id":"g1-ultra-tier"}}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+	}
+
+	tests := []struct {
+		name            string
+		planType        string
+		envOverride     string
+		wantDaily       bool
+		wantUtilization float64
+		wantGroupUtil   float64
+	}{
+		{
+			name:            "paid Ultra account queries daily endpoint",
+			planType:        "Ultra",
+			wantDaily:       true,
+			wantUtilization: 75,
+			wantGroupUtil:   75,
+		},
+		{
+			name:            "paid Pro account queries daily endpoint",
+			planType:        "Pro",
+			wantDaily:       true,
+			wantUtilization: 75,
+			wantGroupUtil:   75,
+		},
+		{
+			name:            "free account queries prod endpoint",
+			planType:        "Free",
+			wantDaily:       false,
+			wantUtilization: 25,
+			wantGroupUtil:   25,
+		},
+		{
+			name:            "env override daily routes free account to daily",
+			planType:        "Free",
+			envOverride:     "daily",
+			wantDaily:       true,
+			wantUtilization: 75,
+			wantGroupUtil:   75,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(antigravityForwardBaseURLEnv, tt.envOverride)
+
+			var prodHits, dailyHits []string
+			prodServer := newQuotaServer(t, 0.75, &prodHits)
+			defer prodServer.Close()
+			dailyServer := newQuotaServer(t, 0.25, &dailyHits)
+			defer dailyServer.Close()
+
+			oldBaseURLs := append([]string(nil), antigravity.BaseURLs...)
+			oldAvailability := antigravity.DefaultURLAvailability
+			t.Cleanup(func() {
+				antigravity.BaseURLs = oldBaseURLs
+				antigravity.DefaultURLAvailability = oldAvailability
+			})
+			antigravity.BaseURLs = []string{prodServer.URL, dailyServer.URL}
+			antigravity.DefaultURLAvailability = antigravity.NewURLAvailability(time.Minute)
+
+			fetcher := NewAntigravityQuotaFetcher(nil, &config.Config{})
+			res, err := fetcher.FetchQuota(context.Background(), &Account{
+				ID:       80,
+				Platform: PlatformAntigravity,
+				Type:     AccountTypeOAuth,
+				Credentials: map[string]any{
+					"access_token": "token",
+					"project_id":   "project",
+					"plan_type":    tt.planType,
+				},
+			}, "")
+			require.NoError(t, err)
+			require.NotNil(t, res)
+			require.NotNil(t, res.UsageInfo)
+			require.Equal(t, tt.wantUtilization, res.UsageInfo.AntigravityQuota["gemini-3-flash"].Utilization)
+			require.Len(t, res.UsageInfo.AntigravityQuotaGroups, 1)
+			require.InDelta(t, tt.wantGroupUtil, res.UsageInfo.AntigravityQuotaGroups[0].Windows[0].Utilization, 0.001)
+
+			if tt.wantDaily {
+				require.Contains(t, dailyHits, "/v1internal:fetchAvailableModels")
+				require.Contains(t, dailyHits, "/v1internal:retrieveUserQuotaSummary")
+				require.NotContains(t, prodHits, "/v1internal:fetchAvailableModels")
+				require.NotContains(t, prodHits, "/v1internal:retrieveUserQuotaSummary")
+			} else {
+				require.Contains(t, prodHits, "/v1internal:fetchAvailableModels")
+				require.Contains(t, prodHits, "/v1internal:retrieveUserQuotaSummary")
+				require.NotContains(t, dailyHits, "/v1internal:fetchAvailableModels")
+				require.NotContains(t, dailyHits, "/v1internal:retrieveUserQuotaSummary")
+			}
+		})
+	}
+}
+
+func TestFetchQuota_PaidAccountDoesNotFallbackToProdQuotaOnDailyFailure(t *testing.T) {
+	t.Setenv(antigravityForwardBaseURLEnv, "")
+
+	var prodQuotaHits int
+	prodServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1internal:fetchAvailableModels" || r.URL.Path == "/v1internal:retrieveUserQuotaSummary" {
+			prodQuotaHits++
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"models":{"gemini-3-flash":{"quotaInfo":{"remainingFraction":1}}}}`))
+	}))
+	defer prodServer.Close()
+
+	dailyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "upstream failure", http.StatusInternalServerError)
+	}))
+	defer dailyServer.Close()
+
+	oldBaseURLs := append([]string(nil), antigravity.BaseURLs...)
+	oldAvailability := antigravity.DefaultURLAvailability
+	t.Cleanup(func() {
+		antigravity.BaseURLs = oldBaseURLs
+		antigravity.DefaultURLAvailability = oldAvailability
+	})
+	antigravity.BaseURLs = []string{prodServer.URL, dailyServer.URL}
+	antigravity.DefaultURLAvailability = antigravity.NewURLAvailability(time.Minute)
+
+	fetcher := NewAntigravityQuotaFetcher(nil, &config.Config{})
+	_, err := fetcher.FetchQuota(context.Background(), &Account{
+		ID:       77,
+		Platform: PlatformAntigravity,
+		Type:     AccountTypeOAuth,
+		Credentials: map[string]any{
+			"access_token": "token",
+			"project_id":   "project",
+			"plan_type":    "Ultra",
+		},
+	}, "")
+	require.Error(t, err)
+	require.Zero(t, prodQuotaHits, "paid account quota query must not silently fall back to prod")
 }

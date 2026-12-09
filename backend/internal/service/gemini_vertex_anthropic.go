@@ -400,7 +400,7 @@ func (s *GeminiMessagesCompatService) forwardVertexAnthropicChatCompletions(
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
 		s.logVertexAnthropicError(account, resp.StatusCode, targetURL, upstreamModel, respBody)
-		return nil, s.writeGeminiChatCompletionsMappedError(c, account, resp.StatusCode, requestID, respBody)
+		return nil, s.writeGeminiOpenAIMappedError(c, geminiOpenAIProtocolChatCompletions, account, resp.StatusCode, requestID, respBody)
 	}
 
 	var usage ClaudeUsage

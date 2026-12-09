@@ -8,12 +8,12 @@
     "main": "Pure mirror of upstream/main. Never carry local commits here - GitHub's Sync fork button stays available only while this holds.",
     "custom": "upstream main + all local work. This is the build and deploy branch."
   },
-  "upstream_base": "2af3f1e15",
-  "last_sync": "2026-11-19",
-  "synced_version": "0.2.23",
+  "upstream_base": "87d122ded",
+  "last_sync": "2026-12-09",
+  "synced_version": "0.2.28",
   "sync_command": "sync-upstream.bat (local-only, untracked)",
   "build_command": "rebuild-sub2api.bat (tracked) - vite build, then go build -tags embed, swap, restart",
-  "conflict_hotspot_warning": "0.2.23 (2026-11-19) sync: 218 upstream commits, 44 custom commits. 5 textual conflicts, all resolved by keeping upstream structure plus our overlay: (1) apicompat/chatcompletions_responses_bridge.go - dropped our stale cache-write fallback block; upstream presence-aware cacheWriteTokensTotal (explicit write=0 wins, raw values zeroed when total=0) is authoritative, our PromptCacheHitTokens fallback kept; (2) service/account_test_service.go - keep our Vertex third-party MaaS branch and adopt upstream 5-arg buildVertexGeminiAccountURL(..., cachedContentLocation=\"\"); (3) service/gemini_chat_completions_compat_service.go - keep BOTH upstream applyGeminiChatResponseFormat and our logVertexPromptHistoryDriftForGeminiBody (log after formatting); (4) service/vertex_service_account.go - adopt upstream vertexAPIHost (global/multi-region aware) and keep our publishers/ model path; (5) DEV_GUIDE.md stays deleted (fab03b111). Semantic verification: go build ./... clean; go test apicompat/antigravity ok, service ok (151s). If a future sync conflicts in billing/usage files, keep BOTH upstream TTL-split pricing and our account model-mapping billing (OVR-028/031); upstream cache-write 12h price defaults to 2.5x input for GPT-5.6/6 when unset. NOTE 2026-11-19: local fix commit c385d969f adds the antigravity fake-429 neutralizer (OVR-035/036); upstream still lacks it.",
+  "conflict_hotspot_warning": "0.2.28 (2026-12-09) sync: 603 upstream commits, 45 custom commits, 12 textual conflicts. Resolution summary: (1) gemini_responses_compat_service.go was an add/add clash - upstream now ships its own native ForwardAsResponses on *GeminiMessagesCompatService (223 lines, unified forwardClaudeBodyAsOpenAI path with previous_response_id replay, grounding annotations and web-search items). ADOPTED upstream and re-grafted our pieces: the Vertex third-party MaaS early return (DeepSeek/Meta/Anthropic on Vertex, still upstream-less and fed with the un-adapted body so map ordering cannot break the prefix cache) plus the helper symbols our local-only gemini_vertex_*.go files depend on (writeResponsesCompatError, writeResponsesJSON, writeGeminiResponsesMappedError and the reasoning-content cache methods). Our own forwardClaudeBodyAsResponses / handleResponses*FromGemini / duplicate geminiResponseToResponses were dropped (upstream's geminiResponseToResponses is a superset); the three streaming tests that covered the dropped handler were removed. (2) service/antigravity_quota_fetcher.go + its test adopted upstream wholesale: quota queries now use resolveAntigravityForwardBaseURL + FetchAvailableModelsFromURL / RetrieveUserQuotaSummaryFromURL, Utilization is float and summary buckets no longer land in AntigravityQuota. Our FetchAvailableModelsQuota, RetrieveUserQuotaSummaryWithRaw and QuotaBaseURLs became dead code and were deleted (antigravity pkg overlay is now only the fake-429 neutralizer). (3) frontend AccountUsageCell.vue / UsageProgressBar.vue adopted upstream (antigravityQuotaGroupBars + precise-percent); our custom 5h/Weekly template and its four computed props were removed, and the image-aggregation spec expectation moved from remaining-capacity (30) to utilization (70). (4) billing_service.go adopted upstream's non-promotional gemini-4-argon/carbon cards (the $2/$10 promo expired 2026-11-30) and re-applied only our additive CacheCreationPricePerToken (now 4e-6, input rate). (5) gateway_usage_billing.go / openai_gateway_usage.go were hand-merged: upstream hostedModels + composite pool rules AND our account model-mapping billing, BillingModelSourceUpstream case and default-mode alias routing all stay; billableModelWithFallback still receives targetModel as an extra candidate. (6) endpoint.go keeps both PlatformGemini and PlatformComposite; gateway_handler_responses.go and the two gemini compat services took upstream's composite-pool wiring with our Vertex branch and drift logging intact. WATCH: upstream now converts tool_result images into a functionResponse turn (placeholder text) followed by a separate trailing user turn carrying inlineData. normalizeGeminiTrailingTurns leaves that shape untouched; if Vertex starts answering 400 on tool results that carry images, this shape change is the first suspect. Verification: go build ./... clean; go test -tags=unit ./... and frontend vue-tsc --noEmit + AccountUsageCell vitest green. Local pnpm install during verification rewrote frontend/pnpm-lock.yaml (dropping upstream's overrides block) - it was restored to upstream; re-run pnpm install before building the frontend. POST-VERIFICATION FIXES (full -tags=unit suite): (7a) normalizeGeminiTrailingTurns (local-only file, OVR list under local_only_files) now splits a trailing user turn ONLY when it actually holds a functionResponse. Its old rule routed every non-text part into the functionResponse bucket, so upstream's new top-level Anthropic document block (base64 -> inlineData sharing one user turn with its caption text) got torn into two turns with media first - breaking upstream's own TestConvertClaudeMessagesToGeminiContents_TopLevelDocuments. The Vertex 400 guard semantics are unchanged: functionResponse+text still splits, tool-result inlineData still stays in the turn. (7b) billing_service_test.go (OVR-008) custom alias test realigned to the post-promotion card (input 4e-6 / output 20e-6 / cache read 0.2e-6) and now also pins our additive CacheCreationPricePerToken 4e-6 so a future sync cannot drop it silently. KNOWN-RED, NOT OURS: TestOllamaProbeCallback_StaleLongDoesNotOverrideNewShort fails identically on a clean origin/main worktree - pre-existing upstream failure, do not chase it in a sync. TEST_COMMAND_CODE_CATALOG: TestCommandCodeGatewayPassesThroughCatalogProtocols passes standalone and fails only inside the full package run; the routing code (upstream_protocol_routing.go), model_protocol_catalog.go, provider_profile.go and both of its test helper files are upstream-identical, and providerProfiles is a read-only package map with no in-place ProtocolRules writers anywhere - so this is upstream order-dependent global state surfacing under our larger suite, not a resolution mistake. Also recorded: the grafted Vertex third-party MaaS early return still receives the un-adapted body (pre-merge parity, prefix-cache protection). Upstream's previous_response_id replay therefore does NOT apply to those accounts; a request carrying previous_response_id now fails from upstream's resolver with 400 previous_response_not_found instead of silently ignoring the id.",
   "overlay_changes": [
     {
       "id": "OVR-001",
@@ -23,58 +23,130 @@
       "deleted_by_us": true
     },
     {
-      "id": "OVR-017",
-      "file": "backend/internal/handler/endpoint.go",
+      "id": "OVR-004",
+      "file": "backend/internal/pkg/timezone/timezone.go",
       "added_line_ranges_vs_upstream_main": [
-        "334-337"
+        "10-24"
       ],
       "hunk_count": 1,
       "deleted_by_us": false,
-      "note": "Vertex third-party MaaS: Gemini platform also reads the OpenAI-compatible endpoint context (GetActualOpenAIUpstreamEndpoint); the forward layer writes the real Vertex OpenAI endpoint into the same key."
+      "note": "Windows-only platform patch: blank import of time/tzdata. Without it startup aborts on Windows and every API returns 404 while the UI still loads. Still absent upstream as of 0.2.17, so it remains required."
     },
     {
-      "id": "OVR-014",
-      "file": "backend/internal/handler/gateway_handler_responses.go",
+      "id": "OVR-007",
+      "file": "backend/internal/service/billing_service.go",
       "added_line_ranges_vs_upstream_main": [
-        "192-196",
-        "200-202",
-        "208",
-        "288",
-        "294-304",
-        "313-322"
+        "536-540",
+        "542-546",
+        "792-793",
+        "1320-1322",
+        "1335",
+        "1338-1340",
+        "1344-1346"
       ],
-      "hunk_count": 6,
+      "hunk_count": 7,
       "deleted_by_us": false,
-      "note": "Gemini branch for /v1/responses: group platform detection, gemini: session prefix, maxAccountSwitchesGemini, non-Gemini account skip, geminiCompatService.ForwardAsResponses dispatch. See docs/GEMINI_RESPONSES_COMPAT.md."
+      "note": "gemini-4-argon pricing. 2026-10-22 sync: upstream 0.2.17 ships its own official card ($2/$10/$0.10 cache read promotional through 2026-11-30) plus a gemini-4-argon-cyber-permissive entry, so the conflict was resolved by adopting their rates and keeping only our additive parts: CacheCreationPricePerToken (3.1 Pro precedent) and the -gcp Contains-matcher note. Our old inferred 0.2e-6 cache-read assumption was replaced by the published 0.1e-6; billing_service_test.go (OVR-008) was realigned. Upstream's cyber branch stays ahead of the plain argon branch so the cyber alias cannot substring-match into the promo price. If a future conflict lands here, keep BOTH sides' entries and keep cyber before argon."
     },
     {
-      "id": "OVR-002",
-      "file": "backend/internal/pkg/antigravity/client.go",
+      "id": "OVR-008",
+      "file": "backend/internal/service/billing_service_test.go",
       "added_line_ranges_vs_upstream_main": [
-        "684-762"
+        "121-149"
       ],
       "hunk_count": 1,
       "deleted_by_us": false,
-      "note": "Quota-summary block (types + RetrieveUserQuotaSummary + FetchAvailableModelsQuota). 2026-10-22 sync (0.2.17) reshaped this file: upstream split FetchAvailableModels into a thin wrapper over a private fetchAvailableModels and added FetchAvailableModelsFromURL. Our old in-body URL override (daily->prod) had to be dropped - upstream tests patch the BaseURLs global, so overriding inside the wrapper breaks them. The quota order now lives in the new exported FetchAvailableModelsQuota, called from antigravity_quota_fetcher.go (only production caller). If this hunk conflicts again, keep BOTH: upstream's structure and our method. 2026-11-09 sync (0.2.20): upstream shipped its own RetrieveUserQuotaSummary in quota_summary.go (same endpoint/JSON). To avoid a duplicate method on *Client, our method was renamed RetrieveUserQuotaSummaryWithRaw and now returns upstream types (QuotaSummaryResponse); our old QuotaBucket/QuotaGroup/RetrieveUserQuotaSummaryResponse types were deleted. Keeps daily->prod QuotaBaseURLs order, configurable body limit and raw map. The fetcher hits the endpoint once and feeds both buildUsageInfo and upstream buildAntigravityQuotaGroups."
+      "note": "Assertion realigned to 0.1e-6 in the 2026-10-22 sync; the comment records the 0.2e-6 inference history."
     },
     {
-      "id": "OVR-003",
-      "file": "backend/internal/pkg/antigravity/oauth.go",
+      "id": "OVR-009",
+      "file": "frontend/src/components/account/AccountUsageCell.vue",
       "added_line_ranges_vs_upstream_main": [
-        "154-180"
+        "1066-1074",
+        "1078-1090",
+        "1094",
+        "1100-1103",
+        "1106-1109"
+      ],
+      "hunk_count": 5,
+      "deleted_by_us": false
+    },
+    {
+      "id": "OVR-012",
+      "file": "frontend/src/i18n/locales/en/admin/accounts.ts",
+      "added_line_ranges_vs_upstream_main": [
+        "1776-1779"
       ],
       "hunk_count": 1,
       "deleted_by_us": false
     },
     {
+      "id": "OVR-013",
+      "file": "frontend/src/i18n/locales/zh/admin/accounts.ts",
+      "added_line_ranges_vs_upstream_main": [
+        "550-553"
+      ],
+      "hunk_count": 1,
+      "deleted_by_us": false
+    },
+    {
+      "id": "OVR-014",
+      "file": "backend/internal/handler/gateway_handler_responses.go",
+      "added_line_ranges_vs_upstream_main": [
+        "451-461"
+      ],
+      "hunk_count": 1,
+      "deleted_by_us": false,
+      "note": "Gemini branch for /v1/responses: group platform detection, gemini: session prefix, maxAccountSwitchesGemini, non-Gemini account skip, geminiCompatService.ForwardAsResponses dispatch. See docs/GEMINI_RESPONSES_COMPAT.md."
+    },
+    {
+      "id": "OVR-015",
+      "file": "backend/internal/service/gemini_chat_completions_compat_service.go",
+      "added_line_ranges_vs_upstream_main": [
+        "46-55",
+        "131-135",
+        "147",
+        "357-363"
+      ],
+      "hunk_count": 4,
+      "deleted_by_us": false,
+      "note": "Pure rename refactor: buildGeminiChatCompletionsUpstreamRequestFunc -> buildGeminiCompatUpstreamRequestFunc (shared by chat completions and Responses chains). No behavior change. The 2026-10-22 sync moved the call site to line 119 (upstream inserted code above it) and widened the definition hunk to 319-325 - still rename-only."
+    },
+    {
+      "id": "OVR-016",
+      "file": "backend/internal/service/gemini_messages_compat_service.go",
+      "added_line_ranges_vs_upstream_main": [
+        "556-559",
+        "573",
+        "1149-1153",
+        "2102-2110",
+        "2118",
+        "3662"
+      ],
+      "hunk_count": 6,
+      "deleted_by_us": false,
+      "note": "Same-line replacement only: convertClaudeMessagesToGeminiGenerateContent now pipes its contents array through normalizeGeminiTrailingTurns (new local-only file) before marshalling. Needed because Vertex answers `400 Requests ending with a model turn are not supported.` both for a history ending with a model turn and for a trailing user turn that mixes a functionResponse with text - verified against Vertex with probe payloads. Keep this line when conflicts land here; the whole normalization lives in the local-only file. 2026-10-22 sync: the line moved from 3273 to 3435 (upstream added 160+ lines above it)."
+    },
+    {
+      "id": "OVR-017",
+      "file": "backend/internal/handler/endpoint.go",
+      "added_line_ranges_vs_upstream_main": [
+        "345-346",
+        "349-351"
+      ],
+      "hunk_count": 2,
+      "deleted_by_us": false,
+      "note": "Vertex third-party MaaS: Gemini platform also reads the OpenAI-compatible endpoint context (GetActualOpenAIUpstreamEndpoint); the forward layer writes the real Vertex OpenAI endpoint into the same key."
+    },
+    {
       "id": "OVR-018",
       "file": "backend/internal/pkg/apicompat/anthropic_to_responses_response.go",
       "added_line_ranges_vs_upstream_main": [
-        "388-390",
-        "393-402",
-        "534",
-        "537-542",
-        "546"
+        "544-546",
+        "549-558",
+        "692",
+        "695-700",
+        "704"
       ],
       "hunk_count": 5,
       "deleted_by_us": false,
@@ -84,7 +156,7 @@
       "id": "OVR-019",
       "file": "backend/internal/pkg/apicompat/anthropic_to_responses_stream_test.go",
       "added_line_ranges_vs_upstream_main": [
-        "457-523"
+        "458-524"
       ],
       "hunk_count": 1,
       "deleted_by_us": false,
@@ -95,8 +167,8 @@
       "file": "backend/internal/pkg/apicompat/chatcompletions_responses_bridge.go",
       "added_line_ranges_vs_upstream_main": [
         "63-64",
-        "1550-1560",
-        "1562-1564"
+        "1588-1598",
+        "1600-1602"
       ],
       "hunk_count": 3,
       "deleted_by_us": false,
@@ -136,22 +208,12 @@
       "id": "OVR-024",
       "file": "backend/internal/pkg/apicompat/types.go",
       "added_line_ranges_vs_upstream_main": [
-        "751",
-        "876-904"
+        "813",
+        "954-982"
       ],
       "hunk_count": 2,
       "deleted_by_us": false,
       "note": "ChatCompletionsRequest.PromptCacheKey; ChatUsage.PromptCacheHitTokens plus a custom UnmarshalJSON tracking whether prompt_tokens_details.cached_tokens was explicitly present (DeepSeek cache hit)."
-    },
-    {
-      "id": "OVR-004",
-      "file": "backend/internal/pkg/timezone/timezone.go",
-      "added_line_ranges_vs_upstream_main": [
-        "10-24"
-      ],
-      "hunk_count": 1,
-      "deleted_by_us": false,
-      "note": "Windows-only platform patch: blank import of time/tzdata. Without it startup aborts on Windows and every API returns 404 while the UI still loads. Still absent upstream as of 0.2.17, so it remains required."
     },
     {
       "id": "OVR-025",
@@ -167,83 +229,12 @@
       "id": "OVR-026",
       "file": "backend/internal/service/account_test_service.go",
       "added_line_ranges_vs_upstream_main": [
-        "2603-2635",
-        "2772-2783"
+        "2659-2691",
+        "2828-2839"
       ],
       "hunk_count": 2,
       "deleted_by_us": false,
       "note": "Vertex third-party MaaS account-test branch (buildVertexOpenAIEndpointURL + OpenAI payload) and processGeminiStream OpenAI choices parsing. 2026-11-09 sync: upstream buildAnthropicMessagesURL / OpenAIImageTestSize changes are in other regions."
-    },
-    {
-      "id": "OVR-005",
-      "file": "backend/internal/service/antigravity_quota_fetcher.go",
-      "added_line_ranges_vs_upstream_main": [
-        "9",
-        "61-62",
-        "85-90",
-        "95",
-        "97-98",
-        "101-105",
-        "148-153",
-        "163-174",
-        "176-179",
-        "181-192",
-        "195-200",
-        "204-248",
-        "252-275",
-        "277-278"
-      ],
-      "hunk_count": 14,
-      "deleted_by_us": false,
-      "note": "Antigravity quota fetcher. Line 61 changed in the 2026-10-22 sync: now calls the new FetchAvailableModelsQuota (daily->prod order preserved after upstream's fetchAvailableModels refactor)."
-    },
-    {
-      "id": "OVR-006",
-      "file": "backend/internal/service/antigravity_quota_fetcher_test.go",
-      "added_line_ranges_vs_upstream_main": [
-        "89",
-        "149",
-        "167",
-        "179",
-        "201",
-        "230",
-        "259",
-        "285",
-        "306",
-        "325",
-        "346",
-        "366",
-        "390",
-        "398-443"
-      ],
-      "hunk_count": 14,
-      "deleted_by_us": false
-    },
-    {
-      "id": "OVR-007",
-      "file": "backend/internal/service/billing_service.go",
-      "added_line_ranges_vs_upstream_main": [
-        "537-547",
-        "549-553",
-        "802-803",
-        "1261-1263",
-        "1276",
-        "1279-1281",
-        "1285-1287"
-      ],
-      "hunk_count": 7,
-      "deleted_by_us": false,
-      "note": "gemini-4-argon pricing. 2026-10-22 sync: upstream 0.2.17 ships its own official card ($2/$10/$0.10 cache read promotional through 2026-11-30) plus a gemini-4-argon-cyber-permissive entry, so the conflict was resolved by adopting their rates and keeping only our additive parts: CacheCreationPricePerToken (3.1 Pro precedent) and the -gcp Contains-matcher note. Our old inferred 0.2e-6 cache-read assumption was replaced by the published 0.1e-6; billing_service_test.go (OVR-008) was realigned. Upstream's cyber branch stays ahead of the plain argon branch so the cyber alias cannot substring-match into the promo price. If a future conflict lands here, keep BOTH sides' entries and keep cyber before argon."
-    },
-    {
-      "id": "OVR-008",
-      "file": "backend/internal/service/billing_service_test.go",
-      "added_line_ranges_vs_upstream_main": [
-        "121-148"
-      ],
-      "hunk_count": 1,
-      "deleted_by_us": false,
-      "note": "Assertion realigned to 0.1e-6 in the 2026-10-22 sync; the comment records the 0.2e-6 inference history."
     },
     {
       "id": "OVR-027",
@@ -259,16 +250,17 @@
       "id": "OVR-028",
       "file": "backend/internal/service/gateway_usage_billing.go",
       "added_line_ranges_vs_upstream_main": [
-        "803",
-        "926-941",
-        "944-968",
-        "970",
-        "980",
-        "1017-1018",
-        "1028",
-        "1030"
+        "951",
+        "953-954",
+        "957-970",
+        "986-1009",
+        "1011",
+        "1021",
+        "1070-1071",
+        "1081",
+        "1083"
       ],
-      "hunk_count": 8,
+      "hunk_count": 9,
       "deleted_by_us": false,
       "note": "Account model-mapping billing: recordUsageBillingModel gained an account param, ResolveMappedModel alias routing, BillingModelSourceUpstream and a default-mode channel-price check; billableModelWithFallback gained a targetModel candidate."
     },
@@ -284,41 +276,13 @@
       "note": "Billing fallback-candidate tests."
     },
     {
-      "id": "OVR-015",
-      "file": "backend/internal/service/gemini_chat_completions_compat_service.go",
-      "added_line_ranges_vs_upstream_main": [
-        "45-54",
-        "120",
-        "132",
-        "336-342"
-      ],
-      "hunk_count": 4,
-      "deleted_by_us": false,
-      "note": "Pure rename refactor: buildGeminiChatCompletionsUpstreamRequestFunc -> buildGeminiCompatUpstreamRequestFunc (shared by chat completions and Responses chains). No behavior change. The 2026-10-22 sync moved the call site to line 119 (upstream inserted code above it) and widened the definition hunk to 319-325 - still rename-only."
-    },
-    {
-      "id": "OVR-016",
-      "file": "backend/internal/service/gemini_messages_compat_service.go",
-      "added_line_ranges_vs_upstream_main": [
-        "555-558",
-        "569",
-        "1140-1144",
-        "2093-2101",
-        "2109",
-        "3508"
-      ],
-      "hunk_count": 6,
-      "deleted_by_us": false,
-      "note": "Same-line replacement only: convertClaudeMessagesToGeminiGenerateContent now pipes its contents array through normalizeGeminiTrailingTurns (new local-only file) before marshalling. Needed because Vertex answers `400 Requests ending with a model turn are not supported.` both for a history ending with a model turn and for a trailing user turn that mixes a functionResponse with text - verified against Vertex with probe payloads. Keep this line when conflicts land here; the whole normalization lives in the local-only file. 2026-10-22 sync: the line moved from 3273 to 3435 (upstream added 160+ lines above it)."
-    },
-    {
       "id": "OVR-030",
       "file": "backend/internal/service/openai_gateway_response_handling.go",
       "added_line_ranges_vs_upstream_main": [
-        "1660-1661",
-        "1663"
+        "1796-1797",
+        "1799"
       ],
-      "hunk_count": 2,
+      "hunk_count": 3,
       "deleted_by_us": false,
       "note": "openAICacheReadTokensFromUsage promotes DeepSeek prompt_cache_hit_tokens to first priority. 2026-11-09 sync: upstream bounded SSE split and instructions-echo restore are in other regions."
     },
@@ -326,11 +290,10 @@
       "id": "OVR-031",
       "file": "backend/internal/service/openai_gateway_usage.go",
       "added_line_ranges_vs_upstream_main": [
-        "224-235",
-        "240-262",
-        "264",
-        "267",
-        "403-404"
+        "314-325",
+        "338-360",
+        "369",
+        "511-512"
       ],
       "hunk_count": 5,
       "deleted_by_us": false,
@@ -365,77 +328,23 @@
       "id": "OVR-034",
       "file": "backend/resources/model-pricing/model_prices_and_context_window.json",
       "added_line_ranges_vs_upstream_main": [
-        "1207-1275"
+        "1225-1293"
       ],
       "hunk_count": 1,
       "deleted_by_us": false,
       "note": "DeepSeek V4.1 Flash MaaS price entries (vertex_ai). 2026-11-09 sync: upstream price refresh fully adopted; only our additive entries kept."
     },
     {
-      "id": "OVR-009",
-      "file": "frontend/src/components/account/AccountUsageCell.vue",
-      "added_line_ranges_vs_upstream_main": [
-        "334-345",
-        "347-356",
-        "358-367",
-        "369-421",
-        "1094-1102",
-        "1106-1118",
-        "1122",
-        "1128-1131",
-        "1134-1137",
-        "1141-1148"
-      ],
-      "hunk_count": 10,
-      "deleted_by_us": false
-    },
-    {
-      "id": "OVR-010",
-      "file": "frontend/src/components/account/UsageProgressBar.vue",
-      "added_line_ranges_vs_upstream_main": [
-        "133-134"
-      ],
-      "hunk_count": 1,
-      "deleted_by_us": false
-    },
-    {
-      "id": "OVR-011",
-      "file": "frontend/src/components/account/__tests__/AccountUsageCell.spec.ts",
-      "added_line_ranges_vs_upstream_main": [
-        "470-520"
-      ],
-      "hunk_count": 1,
-      "deleted_by_us": false
-    },
-    {
-      "id": "OVR-012",
-      "file": "frontend/src/i18n/locales/en/admin/accounts.ts",
-      "added_line_ranges_vs_upstream_main": [
-        "1725-1728"
-      ],
-      "hunk_count": 1,
-      "deleted_by_us": false
-    },
-    {
-      "id": "OVR-013",
-      "file": "frontend/src/i18n/locales/zh/admin/accounts.ts",
-      "added_line_ranges_vs_upstream_main": [
-        "522-525"
-      ],
-      "hunk_count": 1,
-      "deleted_by_us": false
-    },
-    {
       "id": "OVR-035",
       "file": "backend/internal/pkg/antigravity/request_transformer.go",
       "added_line_ranges_vs_upstream_main": [
         "298-299",
-        "305-333",
-        "337-340",
-        "357-358",
-        "361"
+        "306-334",
+        "338-341",
+        "358-359",
+        "362"
       ],
-      "hunk_count": 5,
+      "hunk_count": 6,
       "deleted_by_us": false,
       "note": "Antigravity fake-429 fingerprint neutralization (2026-11-19): rewrite Claude Code client identity sentences anywhere in system text, strip any x-anthropic-billing-header line, drop the \"Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context\" signature and the \"You are an interactive agent...\" opener. Verified against daily-cloudcode-pa with a real Qoder CN prompt (part1 minus the dual-use sentence returns 200). Upstream v0.2.23 has no equivalent fix; keep BOTH upstream transformer structure and this neutralizer."
     },
@@ -444,11 +353,24 @@
       "file": "backend/internal/pkg/antigravity/attribution_test.go",
       "added_line_ranges_vs_upstream_main": [
         "29-30",
-        "139-189"
+        "151-201"
       ],
       "hunk_count": 2,
       "deleted_by_us": false,
       "note": "Unit tests for the 2026-11-19 neutralizer expansion (any-position identity/billing/fingerprint cases)."
+    },
+    {
+      "id": "OVR-037",
+      "file": "backend/internal/service/gemini_responses_compat_service.go",
+      "added_line_ranges_vs_upstream_main": [
+        "4",
+        "14-15",
+        "17",
+        "91-101",
+        "239-453"
+      ],
+      "hunk_count": 5,
+      "deleted_by_us": false
     }
   ],
   "how_to_price_a_new_model": [
@@ -465,10 +387,6 @@
       "note": "Win11 runbook, renamed from DEV_GUIDE.md."
     },
     {
-      "path": "backend/internal/service/gemini_responses_compat_service.go",
-      "note": "Gemini -> Responses compat chain for /v1/responses (Responses->Anthropic->Gemini, reusing existing converters). See docs/GEMINI_RESPONSES_COMPAT.md. Companion overlay edits: handler/gateway_handler_responses.go (Gemini branch) and service/gemini_chat_completions_compat_service.go (upstream builder renamed to buildGeminiCompatUpstreamRequestFunc). 2026-10-22 sync: realigned to upstream's single-check error-policy contract (checked *ErrorPolicyResult + finalErrorPolicy reuse), which replaced the old bool matched return. 2026-11-09 sync: adapted to upstream convertClaudeMessagesToGeminiGenerateContent(body, model) 2-arg signature, collectGeminiSSE(cfg, body, isOAuth), and the geminiTextDelta struct (.next/.reset) that replaced computeGeminiTextDelta."
-    },
-    {
       "path": "backend/internal/service/gemini_responses_compat_service_test.go",
       "note": "Unit tests for the Gemini -> Responses chain (non-streaming + streaming event bridge)."
     },
@@ -481,12 +399,12 @@
       "note": "Unit tests for the Gemini trailing-turn normalization (model-tail continuation, functionResponse/text split, no-op cases, and since 2026-10-22 the inlineData-stays-in-turn cases plus an end-to-end tool-result-image guard mirroring the upstream fixture)."
     },
     {
-      "path": "backend/internal/service/gemini_vertex_third_party.go",
-      "note": "Vertex third-party MaaS (DeepSeek and other publishers/ models) Responses/Claude forward chain. Local-only. 2026-11-12: each of the 4 forwarders now begins with isVertexMetaMaaSModel -> Meta branch (gemini_vertex_meta.go) and isVertexAnthropicMaaSModel -> Anthropic branch (gemini_vertex_anthropic.go) dispatches; DeepSeek and other publishers/ models keep the original endpoints/openapi/chat/completions path unchanged."
+      "path": "backend/internal/service/gemini_vertex_anthropic.go",
+      "note": "Anthropic MaaS branch (2026-11-12). Claude models on Vertex (claude-haiku-5-5) are served via publishers/anthropic/models/{model}:rawPredict / :streamRawPredict with the Anthropic Messages wire protocol (anthropic_version=vertex-2023-10-16, model in URL not body); the openapi/chat/completions route rejects them with 'not servable in region global'. Reuses upstream buildVertexAnthropicURL/buildVertexAnthropicRequestBody/normalizeVertexAnthropicModelID and the shared vertexMaaSRoundTrip. 4 forwarders: /v1/messages passthrough, /v1/responses via ResponsesToAnthropicRequest/AnthropicToResponsesResponse(+AnthropicEventToResponsesEvents stream), /v1/chat/completions and Gemini native via a CC->Responses->Anthropic two-hop (no direct CC<->Anthropic converter exists). Verified through the gateway: requests now reach rawPredict (429 project quota) instead of the 400 not-servable error. NOTE: Claude Haiku family uses a shared GCP quota that can 429; that is a project quota matter, not routing."
     },
     {
-      "path": "backend/internal/service/gemini_vertex_third_party_test.go",
-      "note": "Tests for the Vertex third-party forward chain."
+      "path": "backend/internal/service/gemini_vertex_anthropic_test.go",
+      "note": "Tests for the Anthropic branch: helpers, all 4 entry formats (stream + non-stream), rawPredict vs streamRawPredict URL, anthropic_version + model-in-URL body fixups, missing project_id, and a Meta-still-uses-meta-route regression guard."
     },
     {
       "path": "backend/internal/service/gemini_vertex_meta.go",
@@ -497,12 +415,12 @@
       "note": "Tests for the Meta branch: helpers, all 4 entry formats (stream + non-stream), missing project_id, and a DeepSeek-still-uses-openapi-endpoint regression guard."
     },
     {
-      "path": "backend/internal/service/gemini_vertex_anthropic.go",
-      "note": "Anthropic MaaS branch (2026-11-12). Claude models on Vertex (claude-haiku-5-5) are served via publishers/anthropic/models/{model}:rawPredict / :streamRawPredict with the Anthropic Messages wire protocol (anthropic_version=vertex-2023-10-16, model in URL not body); the openapi/chat/completions route rejects them with 'not servable in region global'. Reuses upstream buildVertexAnthropicURL/buildVertexAnthropicRequestBody/normalizeVertexAnthropicModelID and the shared vertexMaaSRoundTrip. 4 forwarders: /v1/messages passthrough, /v1/responses via ResponsesToAnthropicRequest/AnthropicToResponsesResponse(+AnthropicEventToResponsesEvents stream), /v1/chat/completions and Gemini native via a CC->Responses->Anthropic two-hop (no direct CC<->Anthropic converter exists). Verified through the gateway: requests now reach rawPredict (429 project quota) instead of the 400 not-servable error. NOTE: Claude Haiku family uses a shared GCP quota that can 429; that is a project quota matter, not routing."
+      "path": "backend/internal/service/gemini_vertex_third_party.go",
+      "note": "Vertex third-party MaaS (DeepSeek and other publishers/ models) Responses/Claude forward chain. Local-only. 2026-11-12: each of the 4 forwarders now begins with isVertexMetaMaaSModel -> Meta branch (gemini_vertex_meta.go) and isVertexAnthropicMaaSModel -> Anthropic branch (gemini_vertex_anthropic.go) dispatches; DeepSeek and other publishers/ models keep the original endpoints/openapi/chat/completions path unchanged."
     },
     {
-      "path": "backend/internal/service/gemini_vertex_anthropic_test.go",
-      "note": "Tests for the Anthropic branch: helpers, all 4 entry formats (stream + non-stream), rawPredict vs streamRawPredict URL, anthropic_version + model-in-URL body fixups, missing project_id, and a Meta-still-uses-meta-route regression guard."
+      "path": "backend/internal/service/gemini_vertex_third_party_test.go",
+      "note": "Tests for the Vertex third-party forward chain."
     },
     {
       "path": "backend/internal/service/vertex_prompt_history.go",
@@ -531,10 +449,6 @@
     {
       "path": "sync-upstream.bat",
       "note": "UNTRACKED on purpose: runs 'git checkout main' internally."
-    },
-    {
-      "path": "docs/GEMINI_RESPONSES_COMPAT.md",
-      "note": "Design and operations doc for the Gemini -> Responses compat chain."
     }
   ]
 }

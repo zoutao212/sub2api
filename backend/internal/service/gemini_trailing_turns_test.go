@@ -204,11 +204,12 @@ func TestNormalizeGeminiTrailingTurns_SplitsTextButKeepsInlineData(t *testing.T)
 }
 
 func TestNormalizeGeminiTrailingTurns_KeepsToolResultImagesInTurn(t *testing.T) {
-	// End-to-end guard for the upstream 0.2.17 tool-result image preservation:
-	// a trailing user turn holding two tool_results (text+image and image-only)
-	// converts to functionResponse + inlineData parts and must NOT be split.
-	// Mirrors the upstream test's fixture so a converter change that alters the
-	// part count fails here instead of silently regressing both layers.
+	// End-to-end guard for the tool-result image shape. Upstream now converts a
+	// trailing user turn holding tool_results with images into a functionResponse
+	// turn (images replaced by an "image attached below" placeholder) followed by
+	// a separate user turn carrying the inlineData parts. normalizeGeminiTrailingTurns
+	// must leave both turns intact - splitting or dropping either would regress
+	// the tool-result image path.
 	contents := geminiContentsFromClaudeRequest(t, []any{
 		map[string]any{"role": "user", "content": []any{
 			map[string]any{"type": "text", "text": "search it"},
@@ -240,8 +241,9 @@ func TestNormalizeGeminiTrailingTurns_KeepsToolResultImagesInTurn(t *testing.T) 
 		}},
 	})
 
-	require.Len(t, contents, 3)
+	require.Len(t, contents, 4)
 	require.Equal(t, "user", contentRole(t, contents[2]))
-	require.Len(t, contentParts(t, contents[2]), 4)
 	require.True(t, hasFunctionResponse(t, contents[2]))
+	require.Equal(t, "user", contentRole(t, contents[3]))
+	require.Len(t, contentParts(t, contents[3]), 2)
 }

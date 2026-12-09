@@ -413,7 +413,7 @@ func (s *GeminiMessagesCompatService) forwardVertexMetaChatCompletions(
 			zap.Int64("account_id", account.ID), zap.Int("status_code", resp.StatusCode),
 			zap.String("target_url", targetURL), zap.String("upstream_model", upstreamModel),
 			zap.String("upstream_resp", string(respBody)))
-		return nil, s.writeGeminiChatCompletionsMappedError(c, account, resp.StatusCode, requestID, respBody)
+		return nil, s.writeGeminiOpenAIMappedError(c, geminiOpenAIProtocolChatCompletions, account, resp.StatusCode, requestID, respBody)
 	}
 
 	var usage ClaudeUsage
